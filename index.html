@@ -1,747 +1,617 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>火星探索中心</title>
-  <style>
-    :root {
-      --mars-red: #c1440e;
-      --mars-orange: #e8630a;
-      --mars-dust: #d4956a;
-      --mars-dark: #1a0a00;
-      --mars-bg: #0d0500;
-      --card-bg: #1e0e05;
-      --card-border: #3a1a08;
-      --text-primary: #f0d9c8;
-      --text-secondary: #a87050;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>火星探索中心 · 3D 交互地球仪</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;overflow:hidden;font-family:'Segoe UI',system-ui,'PingFang SC','Microsoft YaHei',sans-serif;color:#f0d9c8}
+canvas{display:block}
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+#loading{position:fixed;inset:0;background:#000;z-index:100;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:16px;transition:opacity .6s}
+#loading.hidden{opacity:0;pointer-events:none}
+#loading .i{font-size:72px;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+#loading .t{font-size:1.4rem;font-weight:700;color:#e8630a;letter-spacing:3px}
+#loading .s{font-size:.8rem;color:#a87050;letter-spacing:1px}
 
-    body {
-      background: var(--mars-bg);
-      color: var(--text-primary);
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      min-height: 100vh;
-    }
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#title{position:absolute;top:20px;left:24px}
+#title h1{font-size:1.6rem;font-weight:800;background:linear-gradient(135deg,#e8630a,#d4956a);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:2px}
+#title p{font-size:.72rem;color:#a87050;letter-spacing:1px;margin-top:2px}
 
-    /* Stars background */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image:
-        radial-gradient(1px 1px at 10% 15%, #fff8 0%, transparent 100%),
-        radial-gradient(1px 1px at 25% 40%, #fff5 0%, transparent 100%),
-        radial-gradient(1px 1px at 50% 8%, #fff6 0%, transparent 100%),
-        radial-gradient(1px 1px at 70% 25%, #fff4 0%, transparent 100%),
-        radial-gradient(1px 1px at 85% 60%, #fff7 0%, transparent 100%),
-        radial-gradient(1px 1px at 15% 70%, #fff5 0%, transparent 100%),
-        radial-gradient(1px 1px at 60% 80%, #fff4 0%, transparent 100%),
-        radial-gradient(1px 1px at 35% 90%, #fff6 0%, transparent 100%),
-        radial-gradient(1px 1px at 90% 5%, #fff5 0%, transparent 100%),
-        radial-gradient(1px 1px at 45% 55%, #fff3 0%, transparent 100%);
-      pointer-events: none;
-      z-index: 0;
-    }
+#hint{position:absolute;top:20px;right:24px;font-size:.75rem;color:#a87050;text-align:right;line-height:1.7}
+#legend{position:absolute;bottom:24px;left:24px;display:flex;flex-direction:column;gap:7px}
+.leg{display:flex;align-items:center;gap:8px;font-size:.75rem;color:#a87050}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
 
-    .container {
-      position: relative;
-      z-index: 1;
-      max-width: 1300px;
-      margin: 0 auto;
-      padding: 0 20px;
-    }
+#tip{position:fixed;z-index:20;display:none;pointer-events:none;background:rgba(5,2,0,.9);
+  border:1px solid #3a1a08;border-radius:10px;padding:9px 14px;backdrop-filter:blur(12px)}
+#tip .n{font-size:.88rem;font-weight:700;color:#e8a060}
+#tip .x{font-size:.73rem;color:#a87050;margin-top:3px}
 
-    /* Header */
-    header {
-      background: linear-gradient(180deg, #000 0%, var(--mars-bg) 60%, transparent 100%);
-      padding: 40px 0 30px;
-      text-align: center;
-      border-bottom: 1px solid var(--card-border);
-    }
+#panel{position:fixed;top:0;right:0;width:380px;height:100%;background:rgba(8,4,1,.96);
+  border-left:1px solid #2a1205;backdrop-filter:blur(20px);z-index:30;
+  transform:translateX(100%);transition:transform .35s cubic-bezier(.4,0,.2,1);
+  display:flex;flex-direction:column}
+#panel.open{transform:translateX(0)}
+#pclose{position:absolute;top:14px;right:14px;background:rgba(255,255,255,.05);
+  border:1px solid #2a1205;color:#a87050;width:32px;height:32px;border-radius:8px;
+  cursor:pointer;font-size:.9rem;display:flex;align-items:center;justify-content:center;transition:all .2s}
+#pclose:hover{background:#c1440e;color:#fff;border-color:#c1440e}
 
-    .header-inner { position: relative; z-index: 1; }
+.ph{padding:22px 20px 16px;border-bottom:1px solid #1a0a00;flex-shrink:0}
+.pr{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.pi{width:52px;height:52px;border-radius:12px;flex-shrink:0;display:flex;
+  align-items:center;justify-content:center;font-size:24px}
+.pn{font-size:1.3rem;font-weight:700;line-height:1.2}
+.pe{font-size:.8rem;color:#a87050;margin-top:3px}
+.bs{display:flex;flex-wrap:wrap;gap:5px}
+.b{padding:3px 9px;border-radius:20px;font-size:.7rem;font-weight:600}
+.ba{background:rgba(76,175,80,.15);color:#81c784;border:1px solid rgba(76,175,80,.3)}
+.bd{background:rgba(120,144,156,.15);color:#90a4ae;border:1px solid rgba(120,144,156,.3)}
+.bg{background:rgba(232,99,10,.12);color:#e0844a;border:1px solid rgba(232,99,10,.22)}
+.bt{background:rgba(255,255,255,.05);color:#a87050;border:1px solid rgba(255,255,255,.1)}
 
-    .mars-icon {
-      font-size: 64px;
-      display: block;
-      margin-bottom: 12px;
-      filter: drop-shadow(0 0 20px var(--mars-orange));
-      animation: pulse 3s ease-in-out infinite;
-    }
+.pb{flex:1;overflow-y:auto;padding:16px 20px 24px}
+.pb::-webkit-scrollbar{width:3px}
+.pb::-webkit-scrollbar-thumb{background:#2a1205;border-radius:2px}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.st{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:9px;padding:10px 12px}
+.sl{font-size:.68rem;color:#a87050;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+.sv{font-size:.86rem;font-weight:600;color:#f0d9c8}
+.pd{font-size:.83rem;color:#b89080;line-height:1.75;margin-bottom:18px}
+.sec{font-size:.73rem;color:#a87050;text-transform:uppercase;letter-spacing:.8px;
+  margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sec::after{content:'';flex:1;height:1px;background:#1a0a00}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pt{border-radius:8px;overflow:hidden;border:1px solid #1a0a00;cursor:pointer;
+  aspect-ratio:1;transition:transform .15s}
+.pt:hover{transform:scale(1.04)}
+.pt img{width:100%;height:100%;object-fit:cover;display:block}
+.pl{text-align:center;padding:20px;color:#a87050;font-size:.82rem}
 
-    @keyframes pulse {
-      0%, 100% { filter: drop-shadow(0 0 20px var(--mars-orange)); }
-      50% { filter: drop-shadow(0 0 40px var(--mars-red)); }
-    }
+#lb{display:none;position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:50;
+  align-items:center;justify-content:center;flex-direction:column}
+#lb.open{display:flex}
+#lb img{max-width:88vw;max-height:76vh;border-radius:10px;object-fit:contain}
+#lbc{margin-top:12px;color:#a87050;font-size:.8rem;text-align:center}
+#lbx{position:absolute;top:16px;right:20px;background:none;border:1px solid #2a1205;
+  color:#f0d9c8;width:36px;height:36px;border-radius:7px;cursor:pointer;font-size:1.1rem;
+  display:flex;align-items:center;justify-content:center}
+#lbx:hover{background:#c1440e;border-color:#c1440e}
 
-    h1 {
-      font-size: clamp(2rem, 5vw, 3.5rem);
-      font-weight: 800;
-      background: linear-gradient(135deg, var(--mars-orange), var(--mars-dust));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      letter-spacing: 2px;
-    }
-
-    .subtitle {
-      color: var(--text-secondary);
-      margin-top: 8px;
-      font-size: 0.95rem;
-      letter-spacing: 1px;
-    }
-
-    /* Nav tabs */
-    .tabs {
-      display: flex;
-      justify-content: center;
-      gap: 12px;
-      padding: 24px 0 0;
-    }
-
-    .tab-btn {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      color: var(--text-secondary);
-      padding: 10px 28px;
-      border-radius: 30px;
-      cursor: pointer;
-      font-size: 0.9rem;
-      transition: all 0.25s;
-    }
-
-    .tab-btn:hover,
-    .tab-btn.active {
-      background: var(--mars-red);
-      border-color: var(--mars-orange);
-      color: #fff;
-    }
-
-    /* Main content */
-    main { padding: 32px 0 60px; }
-
-    .section { display: none; }
-    .section.active { display: block; }
-
-    /* Rover status cards */
-    .rover-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 20px;
-      margin-bottom: 32px;
-    }
-
-    .rover-card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 24px;
-      transition: transform 0.2s, border-color 0.2s;
-    }
-
-    .rover-card:hover {
-      transform: translateY(-4px);
-      border-color: var(--mars-orange);
-    }
-
-    .rover-header {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 18px;
-    }
-
-    .rover-avatar {
-      width: 52px;
-      height: 52px;
-      background: linear-gradient(135deg, var(--mars-red), var(--mars-orange));
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 24px;
-      flex-shrink: 0;
-    }
-
-    .rover-name { font-size: 1.3rem; font-weight: 700; color: var(--mars-dust); }
-    .rover-status { font-size: 0.8rem; margin-top: 2px; }
-    .status-active { color: #4caf50; }
-    .status-complete { color: var(--text-secondary); }
-
-    .rover-stats {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .stat {
-      background: rgba(255,255,255,0.03);
-      border-radius: 10px;
-      padding: 12px;
-    }
-
-    .stat-label {
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-bottom: 4px;
-    }
-
-    .stat-value {
-      font-size: 1rem;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-
-    /* Photos section */
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      align-items: flex-end;
-      margin-bottom: 28px;
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 20px;
-    }
-
-    .control-group { display: flex; flex-direction: column; gap: 6px; }
-
-    label {
-      font-size: 0.8rem;
-      color: var(--text-secondary);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    select, input[type="number"] {
-      background: rgba(255,255,255,0.05);
-      border: 1px solid var(--card-border);
-      color: var(--text-primary);
-      padding: 9px 14px;
-      border-radius: 10px;
-      font-size: 0.9rem;
-      outline: none;
-      transition: border-color 0.2s;
-      min-width: 140px;
-    }
-
-    select:focus, input[type="number"]:focus {
-      border-color: var(--mars-orange);
-    }
-
-    .btn {
-      background: linear-gradient(135deg, var(--mars-red), var(--mars-orange));
-      color: #fff;
-      border: none;
-      padding: 10px 26px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-size: 0.9rem;
-      font-weight: 600;
-      transition: opacity 0.2s, transform 0.15s;
-    }
-
-    .btn:hover { opacity: 0.9; transform: translateY(-1px); }
-    .btn:active { transform: translateY(0); }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-
-    /* Photo grid */
-    .photo-grid {
-      columns: 3 280px;
-      gap: 16px;
-    }
-
-    .photo-item {
-      break-inside: avoid;
-      margin-bottom: 16px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid var(--card-border);
-      cursor: pointer;
-      position: relative;
-      background: var(--card-bg);
-      transition: transform 0.2s, border-color 0.2s;
-    }
-
-    .photo-item:hover {
-      transform: scale(1.02);
-      border-color: var(--mars-orange);
-    }
-
-    .photo-item img {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-
-    .photo-meta {
-      padding: 10px 12px;
-      background: rgba(0,0,0,0.6);
-    }
-
-    .photo-camera {
-      font-size: 0.78rem;
-      color: var(--mars-dust);
-      font-weight: 600;
-    }
-
-    .photo-sol {
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      margin-top: 2px;
-    }
-
-    /* Lightbox */
-    .lightbox {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.92);
-      z-index: 1000;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      padding: 20px;
-    }
-
-    .lightbox.open { display: flex; }
-
-    .lightbox img {
-      max-width: 90vw;
-      max-height: 75vh;
-      border-radius: 12px;
-      object-fit: contain;
-    }
-
-    .lightbox-info {
-      margin-top: 16px;
-      text-align: center;
-      color: var(--text-secondary);
-      font-size: 0.9rem;
-    }
-
-    .lightbox-close {
-      position: absolute;
-      top: 20px;
-      right: 24px;
-      background: none;
-      border: 1px solid var(--card-border);
-      color: var(--text-primary);
-      font-size: 1.4rem;
-      cursor: pointer;
-      border-radius: 8px;
-      width: 40px;
-      height: 40px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.2s;
-    }
-
-    .lightbox-close:hover { background: var(--mars-red); border-color: var(--mars-red); }
-
-    /* Loading & empty states */
-    .loading {
-      text-align: center;
-      padding: 60px 20px;
-      color: var(--text-secondary);
-    }
-
-    .spinner {
-      width: 40px;
-      height: 40px;
-      border: 3px solid var(--card-border);
-      border-top-color: var(--mars-orange);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin: 0 auto 16px;
-    }
-
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .empty-state {
-      text-align: center;
-      padding: 60px 20px;
-      color: var(--text-secondary);
-    }
-
-    .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
-
-    /* Error */
-    .error-msg {
-      background: rgba(193,68,14,0.15);
-      border: 1px solid var(--mars-red);
-      border-radius: 12px;
-      padding: 16px 20px;
-      color: var(--mars-dust);
-      margin-bottom: 20px;
-      font-size: 0.9rem;
-    }
-
-    /* Pagination */
-    .pagination {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 12px;
-      margin-top: 32px;
-    }
-
-    .page-info { color: var(--text-secondary); font-size: 0.9rem; }
-
-    /* Weather / location panel */
-    .info-banner {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 20px 24px;
-      margin-bottom: 28px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 24px;
-      align-items: center;
-    }
-
-    .info-item { display: flex; flex-direction: column; gap: 4px; }
-    .info-item .label { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; }
-    .info-item .value { font-size: 1.05rem; font-weight: 600; color: var(--mars-dust); }
-
-    /* Sol info tooltip */
-    .sol-hint {
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      margin-top: 4px;
-    }
-
-    @media (max-width: 600px) {
-      .photo-grid { columns: 1; }
-      .controls { flex-direction: column; align-items: stretch; }
-      select, input[type="number"] { min-width: unset; }
-      .rover-grid { grid-template-columns: 1fr; }
-    }
-  </style>
+@media(max-width:600px){
+  #panel{width:100%}
+  #title h1{font-size:1.2rem}
+  #legend{display:none}
+}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
 </head>
 <body>
-<header>
-  <div class="container">
-    <div class="header-inner">
-      <span class="mars-icon">🔴</span>
-      <h1>火星探索中心</h1>
-      <p class="subtitle">Mars Exploration Center · NASA Open API</p>
-      <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('rovers')">🚗 火星车状态</button>
-        <button class="tab-btn" onclick="switchTab('photos')">📷 最新照片</button>
-      </div>
-    </div>
+<div id="loading"><div class="i">🔴</div><div class="t">火星探索中心</div><div class="s">正在加载星际数据…</div></div>
+<div id="hud">
+  <div id="title"><h1>火星探索中心</h1><p>Mars Exploration · Interactive 3D Globe</p></div>
+  <div id="hint">🖱 拖动旋转 · 滚轮缩放<br>点击航天器查看详情</div>
+  <div id="legend">
+    <div class="leg"><div class="dot" style="background:#29b6f6"></div>活跃探测车 / 着陆器</div>
+    <div class="leg"><div class="dot" style="background:#78909c"></div>已完成任务</div>
+    <div class="leg"><div class="dot" style="background:#ffd54f;opacity:.7"></div>轨道飞行器</div>
   </div>
-</header>
-
-<main>
-  <div class="container">
-
-    <!-- Rovers Section -->
-    <section id="section-rovers" class="section active">
-      <div id="rover-loading" class="loading">
-        <div class="spinner"></div>
-        <p>正在获取火星车信息…</p>
-      </div>
-      <div id="rover-error" class="error-msg" style="display:none"></div>
-      <div id="rover-grid" class="rover-grid" style="display:none"></div>
-    </section>
-
-    <!-- Photos Section -->
-    <section id="section-photos" class="section">
-      <div class="controls">
-        <div class="control-group">
-          <label>火星车</label>
-          <select id="rover-select">
-            <option value="curiosity">好奇号 Curiosity</option>
-            <option value="perseverance">毅力号 Perseverance</option>
-            <option value="opportunity">机遇号 Opportunity</option>
-            <option value="spirit">勇气号 Spirit</option>
-          </select>
-        </div>
-        <div class="control-group">
-          <label>相机</label>
-          <select id="camera-select">
-            <option value="">全部相机</option>
-          </select>
-        </div>
-        <div class="control-group">
-          <label>Sol（火星日）</label>
-          <input type="number" id="sol-input" min="0" value="" placeholder="最新" />
-          <span class="sol-hint">留空 = 最新可用日期</span>
-        </div>
-        <button class="btn" onclick="loadPhotos()">搜索照片</button>
-      </div>
-
-      <div id="photos-loading" class="loading" style="display:none">
-        <div class="spinner"></div>
-        <p>正在加载火星照片…</p>
-      </div>
-      <div id="photos-error" class="error-msg" style="display:none"></div>
-      <div id="photo-grid" class="photo-grid"></div>
-      <div id="pagination" class="pagination" style="display:none">
-        <button class="btn" id="prev-btn" onclick="changePage(-1)" disabled>← 上一页</button>
-        <span class="page-info" id="page-info"></span>
-        <button class="btn" id="next-btn" onclick="changePage(1)">下一页 →</button>
-      </div>
-    </section>
-
-  </div>
-</main>
-
-<!-- Lightbox -->
-<div class="lightbox" id="lightbox" onclick="closeLightbox(event)">
-  <button class="lightbox-close" onclick="closeLightbox()">✕</button>
-  <img id="lightbox-img" src="" alt="" />
-  <div class="lightbox-info" id="lightbox-info"></div>
 </div>
+<div id="tip"><div class="n" id="tn"></div><div class="x" id="tx"></div></div>
+<div id="panel">
+  <button id="pclose" onclick="closePanel()">✕</button>
+  <div class="ph">
+    <div class="pr"><div class="pi" id="pi"></div><div><div class="pn" id="pn"></div><div class="pe" id="pe"></div></div></div>
+    <div class="bs" id="bs"></div>
+  </div>
+  <div class="pb">
+    <div class="sg" id="sg"></div>
+    <div class="pd" id="pd"></div>
+    <div id="ps" style="display:none"><div class="sec">最新照片 · NASA API</div><div id="psc"></div></div>
+  </div>
+</div>
+<div id="lb" onclick="closeLb(event)">
+  <button id="lbx" onclick="closeLb()">✕</button>
+  <img id="lbi" src="" alt="" />
+  <div id="lbc"></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
-<script>
-  const API_KEY = 'DEMO_KEY';
-  const BASE = 'https://api.nasa.gov/mars-photos/api/v1';
+const MARS_R=2.0, API_KEY='DEMO_KEY';
 
-  const CAMERAS = {
-    curiosity:     ['FHAZ','RHAZ','MAST','CHEMCAM','MAHLI','MARDI','NAVCAM'],
-    perseverance:  ['EDL_RUCAM','EDL_RDCAM','EDL_DDCAM','EDL_PUCAM1','EDL_PUCAM2',
-                    'NAVCAM_LEFT','NAVCAM_RIGHT','MCZ_RIGHT','MCZ_LEFT','FRONT_HAZCAM_LEFT_A',
-                    'FRONT_HAZCAM_RIGHT_A','REAR_HAZCAM_LEFT','REAR_HAZCAM_RIGHT','SKYCAM','SHERLOC_WATSON'],
-    opportunity:   ['FHAZ','RHAZ','NAVCAM','PANCAM','MINITES'],
-    spirit:        ['FHAZ','RHAZ','NAVCAM','PANCAM','MINITES'],
-  };
+// ─── Spacecraft data ─────────────────────────────────────────────────────────
+const SURFACE=[
+  {id:'curiosity',name:'好奇号',nameEn:'Curiosity Rover',emoji:'🤖',type:'rover',
+   agency:'NASA 🇺🇸',status:'active',lat:-5.4,lon:137.8,color:0x29b6f6,
+   launch:'2011-11-26',arrival:'2012-08-06',location:'盖尔撞击坑',apiRover:'curiosity',
+   desc:'好奇号是NASA火星科学实验室任务的探测车，重约899千克，是迄今最大火星车。2012年登陆盖尔撞击坑以来已行驶超过29公里，发现古代湖床和有机分子，证实火星曾长期适宜微生物生存。目前仍在正常运行，持续攀登夏普山。',
+   stats:{'重量':'899 kg','行驶距离':'>29 km','设计寿命':'2年（超期）','最大Sol':'>4200'}},
+  {id:'perseverance',name:'毅力号',nameEn:'Perseverance Rover',emoji:'🛸',type:'rover',
+   agency:'NASA 🇺🇸',status:'active',lat:18.4,lon:77.5,color:0x66bb6a,
+   launch:'2020-07-30',arrival:'2021-02-18',location:'杰泽罗撞击坑',apiRover:'perseverance',
+   desc:'毅力号是NASA最先进的火星车，聚焦寻找远古生命痕迹和采集密封岩芯样品，为未来火星样本返回任务铺路。它携带机智号直升机，是NASA Mars 2020任务的核心，搭载7种科学仪器和麦克风，首次录下火星声音。',
+   stats:{'重量':'1025 kg','搭载直升机':'机智号','已封装样品':'>20管','特色':'首次录制火星声音'}},
+  {id:'ingenuity',name:'机智号',nameEn:'Ingenuity Helicopter',emoji:'🚁',type:'helicopter',
+   agency:'NASA 🇺🇸',status:'completed',statusNote:'2024年1月退役',
+   lat:18.44,lon:77.45,color:0x78909c,
+   launch:'2020-07-30',arrival:'2021-02-18',location:'杰泽罗撞击坑',apiRover:null,
+   desc:'机智号是人类首架在地球大气层以外飞行的动力飞行器。原定仅5次飞行演示，最终完成72次飞行。2024年1月着陆时桨叶受损而退役，但它从根本上证明了在火星稀薄大气中实现可控飞行的可能性。',
+   stats:{'飞行次数':'72次','最大飞行高度':'24 m','累计飞行距离':'>17 km','退役日期':'2024-01-18'}},
+  {id:'zhurong',name:'祝融号',nameEn:'Zhurong Rover',emoji:'🔴',type:'rover',
+   agency:'CNSA 🇨🇳',status:'completed',statusNote:'2023年失联',
+   lat:25.1,lon:109.9,color:0x78909c,
+   launch:'2020-07-23',arrival:'2021-05-15',location:'乌托邦平原',apiRover:null,
+   desc:'祝融号是中国首辆火星探测车，搭载天问一号任务成功着陆乌托邦平原，使中国成为继美国之后第二个在火星成功运行探测车的国家。行驶约1921米后于2022年5月进入冬眠，此后未能成功唤醒。',
+   stats:{'重量':'240 kg','行驶距离':'约1921 m','工作时长':'约358 Sol','主要发现':'近期水活动证据'}},
+  {id:'insight',name:'洞察号',nameEn:'InSight Lander',emoji:'📡',type:'lander',
+   agency:'NASA 🇺🇸',status:'completed',statusNote:'2022年12月退役',
+   lat:4.5,lon:135.6,color:0x78909c,
+   launch:'2018-05-05',arrival:'2018-11-26',location:'埃律西昂平原',apiRover:null,
+   desc:'洞察号专门探测火星内部结构，是首个致力研究火星地震和内部热流的着陆器。记录了1300余次火星地震，绘制出火星地壳、地幔和液态铁核的详细分层图像。2022年12月因太阳能板积尘而停止工作。',
+   stats:{'主要仪器':'地震仪 SEIS','记录地震':'>1300次','核心半径':'约1830 km','退役':'2022-12-21'}},
+  {id:'opportunity',name:'机遇号',nameEn:'Opportunity Rover',emoji:'⭐',type:'rover',
+   agency:'NASA 🇺🇸',status:'completed',statusNote:'2019年2月结束',
+   lat:-1.95,lon:354.47,color:0x78909c,
+   launch:'2003-07-07',arrival:'2004-01-25',location:'子午线平原',apiRover:'opportunity',
+   desc:'机遇号设计寿命仅90火星日，却奇迹般工作了约15年，行驶45.16公里，创下当时地外漫游记录。发现了层状赤铁矿等证据，有力证明火星曾存在液态水。2018年遭遇全球沙尘暴断电后再未恢复联系。',
+   stats:{'行驶距离':'45.16 km','工作Sol':'5111','设计寿命':'90 Sol','退役':'2019-02-13'}},
+  {id:'spirit',name:'勇气号',nameEn:'Spirit Rover',emoji:'✨',type:'rover',
+   agency:'NASA 🇺🇸',status:'completed',statusNote:'2010年结束',
+   lat:-14.57,lon:175.47,color:0x78909c,
+   launch:'2003-06-10',arrival:'2004-01-04',location:'古瑟夫撞击坑',apiRover:'spirit',
+   desc:'勇气号与机遇号同为MER任务双子探测车，在古瑟夫撞击坑探索超过6年，发现硅土层等水热活动证据。2009年车轮陷入软土无法脱困，2010年3月最后一次通信后任务结束。',
+   stats:{'行驶距离':'7.73 km','工作Sol':'2208','设计寿命':'90 Sol','最后通信':'2010-03-22'}}
+];
 
-  const ROVER_EMOJI = { curiosity:'🤖', perseverance:'🛸', opportunity:'🌟', spirit:'✨' };
+const ORBITERS=[
+  {id:'mro',name:'火星勘测轨道器',nameEn:'Mars Reconnaissance Orbiter',emoji:'🛰',type:'orbiter',
+   agency:'NASA 🇺🇸',status:'active',color:0x2196f3,orbitR:2.55,incl:93,node:10,speed:0.52,phase:0,
+   launch:'2005-08-12',arrival:'2006-03-10',
+   desc:'MRO传回了迄今最多的火星数据，HiRISE相机分辨率达25厘米/像素，已传回超过400 Tb数据，同时为好奇号和毅力号提供通信中继，是火星探索基础设施的核心枢纽。',
+   stats:{'轨道高度':'约300 km','轨道倾角':'92.6°','主要载荷':'HiRISE','数据':'>400 Tb'}},
+  {id:'odyssey',name:'火星奥德赛',nameEn:'Mars Odyssey',emoji:'🔭',type:'orbiter',
+   agency:'NASA 🇺🇸',status:'active',color:0x00bcd4,orbitR:2.75,incl:94,node:60,speed:0.43,phase:1.3,
+   launch:'2001-04-07',arrival:'2001-10-24',
+   desc:'服役超过24年，是目前在轨最久的火星探测器。绘制了火星矿物分布图，发现南北极大量水冰，长期为地面探测车提供通信中继。',
+   stats:{'服役':'>24年','发现':'极地水冰','中继':'多代探测车','图像':'>20万张'}},
+  {id:'maven',name:'MAVEN',nameEn:'Mars Atmosphere EvolutioN',emoji:'💫',type:'orbiter',
+   agency:'NASA 🇺🇸',status:'active',color:0x9c27b0,orbitR:3.9,incl:75,node:130,speed:0.26,phase:2.6,
+   launch:'2013-11-18',arrival:'2014-09-22',
+   desc:'MAVEN专门研究火星大气层如何随时间流失到太空，揭示了太阳风剥离火星大气的主要机制，估算出火星每秒损失约100克大气。',
+   stats:{'近心点':'约150 km','远心点':'约6200 km','周期':'约4.5小时','重点':'大气逃逸'}},
+  {id:'express',name:'火星快车',nameEn:'Mars Express',emoji:'🇪🇺',type:'orbiter',
+   agency:'ESA 🇪🇺',status:'active',color:0xff9800,orbitR:3.2,incl:86,node:205,speed:0.36,phase:0.9,
+   launch:'2003-06-02',arrival:'2003-12-25',
+   desc:'欧洲第一个火星轨道器，服役超过21年仍在运行。MARSIS雷达探测仪发现了南极冰盖下方可能存在液态水湖的证据。',
+   stats:{'服役':'>21年','近心点':'约298 km','远心点':'约10000 km','重大发现':'地下液态水'}},
+  {id:'hope',name:'希望号',nameEn:'Hope Probe (EMM)',emoji:'🇦🇪',type:'orbiter',
+   agency:'MBRSC 🇦🇪',status:'active',color:0x4caf50,orbitR:5.8,incl:25,node:165,speed:0.15,phase:1.9,
+   launch:'2020-07-19',arrival:'2021-02-09',
+   desc:'阿联酋乃至阿拉伯世界首个行星际探测器，运行在独特高轨道上，每9天可拍摄完整的火星大气全球图像，专注研究火星天气和气候变化。',
+   stats:{'高度':'2万–4.3万 km','周期':'约55小时','覆盖':'全球/9天','研究':'大气与气候'}},
+  {id:'tianwen1',name:'天问一号轨道器',nameEn:'Tianwen-1 Orbiter',emoji:'🇨🇳',type:'orbiter',
+   agency:'CNSA 🇨🇳',status:'active',color:0xf44336,orbitR:4.5,incl:87,node:285,speed:0.23,phase:3.2,
+   launch:'2020-07-23',arrival:'2021-02-10',
+   desc:'天问一号是中国首次火星探测任务，实现绕、落、巡三大目标。轨道器搭载多种载荷，对火星进行全球遥感探测，持续传回科学数据。',
+   stats:{'任务':'绕落巡一体','近心点':'约265 km','远心点':'约12000 km','探测车':'祝融号'}}
+];
 
-  const ROVER_DESC = {
-    curiosity:    '好奇号 · Curiosity',
-    perseverance: '毅力号 · Perseverance',
-    opportunity:  '机遇号 · Opportunity',
-    spirit:       '勇气号 · Spirit',
-  };
+// ─── Three.js setup ──────────────────────────────────────────────────────────
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=0.9;
+document.body.insertBefore(renderer.domElement,document.body.firstChild);
 
-  let currentPage = 1;
-  let currentPhotos = [];
-  const PAGE_SIZE = 24;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45,window.innerWidth/window.innerHeight,0.01,300);
+camera.position.set(0,1.5,7);
 
-  // Tab switching
-  function switchTab(tab) {
-    document.querySelectorAll('.tab-btn').forEach((b, i) => {
-      b.classList.toggle('active', (i === 0 && tab === 'rovers') || (i === 1 && tab === 'photos'));
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=0.07;
+controls.minDistance=2.8;controls.maxDistance=20;
+controls.autoRotate=true;controls.autoRotateSpeed=0.5;
+
+const clock=new THREE.Clock();
+scene.add(new THREE.AmbientLight(0xffffff,0.18));
+const sun=new THREE.DirectionalLight(0xfff5e0,2.2);
+sun.position.set(10,3,7);scene.add(sun);
+
+// ─── Stars ────────────────────────────────────────────────────────────────────
+(function(){
+  const pos=[];
+  for(let i=0;i<8000;i++){
+    const r=90+Math.random()*60;
+    const th=Math.random()*Math.PI*2;
+    const ph=Math.acos(2*Math.random()-1);
+    pos.push(r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th));
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:0.07,sizeAttenuation:true})));
+})();
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function latLonToXYZ(lat,lon,r=MARS_R){
+  const phi=(90-lat)*Math.PI/180;
+  const theta=(180+lon)*Math.PI/180;
+  return new THREE.Vector3(
+    -r*Math.cos(theta)*Math.sin(phi),
+    r*Math.cos(phi),
+    r*Math.sin(theta)*Math.sin(phi)
+  );
+}
+
+function orbitalNormal(iDeg,oDeg){
+  const i=iDeg*Math.PI/180,o=oDeg*Math.PI/180;
+  return new THREE.Vector3(
+    -Math.sin(i)*Math.sin(o),
+    Math.cos(i),
+    Math.sin(i)*Math.cos(o)
+  );
+}
+
+function makeFallbackTex(){
+  const c=document.createElement('canvas');c.width=512;c.height=256;
+  const ctx=c.getContext('2d');
+  const g=ctx.createLinearGradient(0,0,512,256);
+  g.addColorStop(0,'#6b2d1a');g.addColorStop(0.4,'#b83a1a');
+  g.addColorStop(0.6,'#c1440e');g.addColorStop(1,'#6b2d1a');
+  ctx.fillStyle=g;ctx.fillRect(0,0,512,256);
+  for(let i=0;i<300;i++){
+    ctx.beginPath();
+    ctx.arc(Math.random()*512,Math.random()*256,2+Math.random()*20,0,Math.PI*2);
+    ctx.fillStyle=`rgba(${Math.random()>.5?'160,60,20':'50,20,5'},${0.05+Math.random()*0.18})`;
+    ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function glowTex(){
+  const c=document.createElement('canvas');c.width=64;c.height=64;
+  const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)');
+  g.addColorStop(0.4,'rgba(255,255,255,0.5)');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(c);
+}
+const GLOW=glowTex();
+
+function hexCSS(h){return '#'+h.toString(16).padStart(6,'0');}
+
+// ─── Build scene ─────────────────────────────────────────────────────────────
+let marsMesh=null;
+const markerGroup=new THREE.Group();
+const orbitGroup=new THREE.Group();
+scene.add(orbitGroup);
+const clickables=[];
+const orbAnim=[];
+const pulseRings=[];
+
+function buildScene(colorTex,bumpTex){
+  const geo=new THREE.SphereGeometry(MARS_R,80,80);
+  const mat=new THREE.MeshPhongMaterial({
+    map:colorTex,bumpMap:bumpTex||null,
+    bumpScale:bumpTex?0.025:0,
+    shininess:6,specular:new THREE.Color(0x0a0a0a)
+  });
+  marsMesh=new THREE.Mesh(geo,mat);
+  scene.add(marsMesh);
+  marsMesh.add(markerGroup);
+
+  // Atmosphere glow
+  const atmoGeo=new THREE.SphereGeometry(MARS_R+0.14,64,64);
+  const atmoMat=new THREE.ShaderMaterial({
+    vertexShader:`varying float vRim;void main(){
+      vec4 mv=modelViewMatrix*vec4(position,1.0);
+      vec3 vd=normalize(-mv.xyz);
+      vec3 n=normalize(normalMatrix*normal);
+      vRim=pow(1.0-abs(dot(n,vd)),3.0);
+      gl_Position=projectionMatrix*mv;
+    }`,
+    fragmentShader:`varying float vRim;void main(){
+      gl_FragColor=vec4(0.88,0.38,0.12,vRim*0.55);
+    }`,
+    transparent:true,side:THREE.FrontSide,
+    blending:THREE.AdditiveBlending,depthWrite:false
+  });
+  scene.add(new THREE.Mesh(atmoGeo,atmoMat));
+
+  // Surface markers
+  SURFACE.forEach(craft=>{
+    const pos=latLonToXYZ(craft.lat,craft.lon,MARS_R+0.04);
+    const isActive=craft.status==='active';
+
+    if(isActive){
+      const rg=new THREE.RingGeometry(0.05,0.075,32);
+      const rm=new THREE.MeshBasicMaterial({
+        color:craft.color,transparent:true,opacity:0.5,
+        side:THREE.DoubleSide,depthWrite:false
+      });
+      const ring=new THREE.Mesh(rg,rm);
+      ring.position.copy(pos);
+      const outDir=pos.clone().normalize();
+      const rq=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),outDir);
+      ring.setRotationFromQuaternion(rq);
+      markerGroup.add(ring);
+      pulseRings.push(ring);
+    }
+
+    // Main sphere
+    const mg=new THREE.SphereGeometry(isActive?0.05:0.035,14,14);
+    const mm=new THREE.MeshBasicMaterial({color:craft.color});
+    const mesh=new THREE.Mesh(mg,mm);
+    mesh.position.copy(pos);
+    mesh.userData={data:craft};
+    markerGroup.add(mesh);
+    clickables.push(mesh);
+
+    // Invisible hit sphere (larger, easier to click)
+    const hg=new THREE.SphereGeometry(0.12,8,8);
+    const hm=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+    const hit=new THREE.Mesh(hg,hm);
+    hit.position.copy(pos);
+    hit.userData={data:craft};
+    markerGroup.add(hit);
+    clickables.push(hit);
+
+    // Marker glow sprite (surface)
+    if(isActive){
+      const sp=new THREE.Sprite(new THREE.SpriteMaterial({
+        map:GLOW,color:craft.color,transparent:true,opacity:0.45,
+        blending:THREE.AdditiveBlending,depthWrite:false
+      }));
+      sp.scale.set(0.18,0.18,1);
+      sp.position.copy(pos);
+      markerGroup.add(sp);
+    }
+  });
+
+  // Orbiters
+  ORBITERS.forEach(orb=>{
+    const normal=orbitalNormal(orb.incl,orb.node);
+    const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
+
+    // Orbit ring
+    const tGeo=new THREE.TorusGeometry(orb.orbitR,0.005,8,160);
+    const tMat=new THREE.MeshBasicMaterial({color:orb.color,transparent:true,opacity:0.32});
+    const ring=new THREE.Mesh(tGeo,tMat);
+    ring.setRotationFromQuaternion(q);
+    orbitGroup.add(ring);
+
+    // Dot
+    const dGeo=new THREE.SphereGeometry(0.05,12,12);
+    const dMat=new THREE.MeshBasicMaterial({color:orb.color});
+    const dot=new THREE.Mesh(dGeo,dMat);
+    dot.userData={data:orb};
+    orbitGroup.add(dot);
+    clickables.push(dot);
+
+    // Hit sphere for orbiter
+    const hg=new THREE.SphereGeometry(0.15,8,8);
+    const hm=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+    const hit=new THREE.Mesh(hg,hm);
+    hit.userData={data:orb,isOrbHit:true};
+    orbitGroup.add(hit);
+    clickables.push(hit);
+
+    // Glow sprite
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({
+      map:GLOW,color:orb.color,transparent:true,opacity:0.55,
+      blending:THREE.AdditiveBlending,depthWrite:false
+    }));
+    sprite.scale.set(0.3,0.3,1);
+    sprite.userData={data:orb};
+    orbitGroup.add(sprite);
+    clickables.push(sprite);
+
+    orbAnim.push({dot,sprite,hit,q,r:orb.orbitR,speed:orb.speed,phase:orb.phase});
+  });
+
+  document.getElementById('loading').classList.add('hidden');
+}
+
+// Load textures with fallback
+const tl=new THREE.TextureLoader();
+let colorTex=null,bumpTex=null,colorDone=false,bumpDone=false;
+function tryBuild(){if(colorDone&&bumpDone)buildScene(colorTex||makeFallbackTex(),bumpTex);}
+tl.load('https://threejs.org/examples/textures/planets/mars_1k_color.jpg',
+  t=>{colorTex=t;colorDone=true;tryBuild();},undefined,
+  ()=>{colorDone=true;tryBuild();});
+tl.load('https://threejs.org/examples/textures/planets/mars_1k_topo.jpg',
+  t=>{bumpTex=t;bumpDone=true;tryBuild();},undefined,
+  ()=>{bumpDone=true;tryBuild();});
+
+// ─── Raycasting & interaction ─────────────────────────────────────────────────
+const raycaster=new THREE.Raycaster();
+const mouse=new THREE.Vector2(-9999,-9999);
+let clickStart={x:0,y:0};
+
+function getHit(mx,my){
+  mouse.set(mx,my);
+  scene.updateMatrixWorld(true);
+  raycaster.setFromCamera(mouse,camera);
+  const hits=raycaster.intersectObjects(clickables,false);
+  if(!hits.length)return null;
+  return hits[0].object.userData.data||null;
+}
+
+window.addEventListener('mousemove',e=>{
+  const mx=(e.clientX/window.innerWidth)*2-1;
+  const my=-(e.clientY/window.innerHeight)*2+1;
+  const hit=getHit(mx,my);
+  const tt=document.getElementById('tip');
+  if(hit){
+    tt.style.display='block';
+    tt.style.left=(e.clientX+16)+'px';
+    tt.style.top=(e.clientY-8)+'px';
+    document.getElementById('tn').textContent=`${hit.emoji}  ${hit.name}`;
+    document.getElementById('tx').textContent=`${hit.nameEn} · ${hit.agency}`;
+    renderer.domElement.style.cursor='pointer';
+  }else{
+    tt.style.display='none';
+    renderer.domElement.style.cursor='default';
+  }
+});
+
+renderer.domElement.addEventListener('mousedown',e=>{clickStart={x:e.clientX,y:e.clientY};});
+renderer.domElement.addEventListener('mouseup',e=>{
+  if(Math.abs(e.clientX-clickStart.x)>5||Math.abs(e.clientY-clickStart.y)>5)return;
+  const mx=(e.clientX/window.innerWidth)*2-1;
+  const my=-(e.clientY/window.innerHeight)*2+1;
+  const hit=getHit(mx,my);
+  if(hit)openPanel(hit);
+});
+
+// Touch support
+renderer.domElement.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){clickStart={x:e.touches[0].clientX,y:e.touches[0].clientY};}
+},{passive:true});
+renderer.domElement.addEventListener('touchend',e=>{
+  if(!e.changedTouches.length)return;
+  const t=e.changedTouches[0];
+  if(Math.abs(t.clientX-clickStart.x)>8||Math.abs(t.clientY-clickStart.y)>8)return;
+  const mx=(t.clientX/window.innerWidth)*2-1;
+  const my=-(t.clientY/window.innerHeight)*2+1;
+  const hit=getHit(mx,my);
+  if(hit)openPanel(hit);
+},{passive:true});
+
+// ─── Info panel ──────────────────────────────────────────────────────────────
+function openPanel(d){
+  controls.autoRotate=false;
+  const c=hexCSS(d.color);
+  const pi=document.getElementById('pi');
+  pi.textContent=d.emoji;
+  pi.style.background=`linear-gradient(135deg,${c}33,${c}11)`;
+  pi.style.border=`1px solid ${c}55`;
+  document.getElementById('pn').textContent=d.name;
+  document.getElementById('pe').textContent=d.nameEn;
+
+  const typeLabel={rover:'探测车',lander:'着陆器',helicopter:'直升机',orbiter:'轨道飞行器'}[d.type]||d.type;
+  const statusCls=d.status==='active'?'ba':'bd';
+  const statusTxt=d.status==='active'?'● 运行中':`● ${d.statusNote||'已完成'}`;
+  document.getElementById('bs').innerHTML=
+    `<span class="b ${statusCls}">${statusTxt}</span>`+
+    `<span class="b bg">${d.agency}</span>`+
+    `<span class="b bt">${typeLabel}</span>`;
+
+  const base=[['发射日期',d.launch],['抵达火星',d.arrival]];
+  if(d.location)base.push(['位置',d.location]);
+  const all=[...base,...Object.entries(d.stats||{})];
+  document.getElementById('sg').innerHTML=all.map(([k,v])=>
+    `<div class="st"><div class="sl">${k}</div><div class="sv">${v}</div></div>`).join('');
+
+  document.getElementById('pd').textContent=d.desc;
+
+  const ps=document.getElementById('ps');
+  const psc=document.getElementById('psc');
+  if(d.apiRover){
+    ps.style.display='block';
+    psc.innerHTML='<div class="pl">⏳ 正在获取最新照片…</div>';
+    fetchPhotos(d.apiRover,psc);
+  }else{
+    ps.style.display='none';
+  }
+
+  document.getElementById('panel').classList.add('open');
+}
+
+window.closePanel=function(){
+  document.getElementById('panel').classList.remove('open');
+  controls.autoRotate=true;
+};
+
+async function fetchPhotos(rover,container){
+  try{
+    const url=`https://api.nasa.gov/mars-photos/api/v1/rovers/${rover}/latest_photos?api_key=${API_KEY}`;
+    const res=await fetch(url);
+    const json=await res.json();
+    const photos=(json.latest_photos||[]).slice(0,12);
+    if(!photos.length){container.innerHTML='<div class="pl">暂无最新照片</div>';return;}
+    const grid=document.createElement('div');
+    grid.className='pg';
+    photos.forEach(p=>{
+      const el=document.createElement('div');
+      el.className='pt';
+      el.innerHTML=`<img src="${p.img_src}" loading="lazy" alt="" />`;
+      el.onclick=()=>{
+        document.getElementById('lbi').src=p.img_src;
+        document.getElementById('lbc').textContent=`${p.camera.full_name} · Sol ${p.sol} · ${p.earth_date}`;
+        document.getElementById('lb').classList.add('open');
+      };
+      grid.appendChild(el);
     });
-    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-    document.getElementById('section-' + tab).classList.add('active');
-    if (tab === 'photos' && document.getElementById('photo-grid').children.length === 0) {
-      loadPhotos();
-    }
+    container.innerHTML='';
+    container.appendChild(grid);
+  }catch(e){
+    container.innerHTML=`<div class="pl">加载失败：${e.message}</div>`;
   }
+}
 
-  // Load rover manifests
-  async function loadRovers() {
-    const rovers = ['curiosity', 'perseverance', 'opportunity', 'spirit'];
-    const loadingEl = document.getElementById('rover-loading');
-    const errorEl = document.getElementById('rover-error');
-    const gridEl = document.getElementById('rover-grid');
-
-    try {
-      const results = await Promise.allSettled(
-        rovers.map(r => fetch(`${BASE}/manifests/${r}?api_key=${API_KEY}`).then(res => res.json()))
-      );
-
-      loadingEl.style.display = 'none';
-      gridEl.style.display = 'grid';
-
-      results.forEach((result, i) => {
-        const name = rovers[i];
-        let card;
-        if (result.status === 'fulfilled' && result.value.photo_manifest) {
-          const m = result.value.photo_manifest;
-          const active = m.status === 'active';
-          card = `
-            <div class="rover-card">
-              <div class="rover-header">
-                <div class="rover-avatar">${ROVER_EMOJI[name]}</div>
-                <div>
-                  <div class="rover-name">${ROVER_DESC[name]}</div>
-                  <div class="rover-status ${active ? 'status-active' : 'status-complete'}">
-                    ${active ? '● 运行中' : '● 任务完成'}
-                  </div>
-                </div>
-              </div>
-              <div class="rover-stats">
-                <div class="stat">
-                  <div class="stat-label">着陆日期</div>
-                  <div class="stat-value">${m.landing_date}</div>
-                </div>
-                <div class="stat">
-                  <div class="stat-label">最新日期</div>
-                  <div class="stat-value">${m.max_date}</div>
-                </div>
-                <div class="stat">
-                  <div class="stat-label">最大 Sol</div>
-                  <div class="stat-value">${m.max_sol.toLocaleString()}</div>
-                </div>
-                <div class="stat">
-                  <div class="stat-label">总照片数</div>
-                  <div class="stat-value">${m.total_photos.toLocaleString()}</div>
-                </div>
-                ${m.status !== 'active' ? `
-                <div class="stat" style="grid-column:1/-1">
-                  <div class="stat-label">任务结束</div>
-                  <div class="stat-value">${m.max_date}</div>
-                </div>` : ''}
-              </div>
-              <button class="btn" style="width:100%;margin-top:16px"
-                onclick="viewRoverPhotos('${name}', ${m.max_sol})">
-                查看最新照片 →
-              </button>
-            </div>`;
-        } else {
-          card = `
-            <div class="rover-card">
-              <div class="rover-header">
-                <div class="rover-avatar">${ROVER_EMOJI[name]}</div>
-                <div><div class="rover-name">${ROVER_DESC[name]}</div></div>
-              </div>
-              <p style="color:var(--text-secondary);font-size:.85rem">数据暂时无法获取</p>
-            </div>`;
-        }
-        gridEl.insertAdjacentHTML('beforeend', card);
-      });
-    } catch (e) {
-      loadingEl.style.display = 'none';
-      errorEl.textContent = '无法获取火星车数据：' + e.message;
-      errorEl.style.display = 'block';
-    }
+window.closeLb=function(e){
+  if(!e||e.target===document.getElementById('lb')||e.currentTarget?.id==='lbx'){
+    document.getElementById('lb').classList.remove('open');
   }
+};
 
-  function viewRoverPhotos(name, maxSol) {
-    switchTab('photos');
-    document.getElementById('rover-select').value = name;
-    document.getElementById('sol-input').value = maxSol;
-    updateCameraOptions(name);
-    loadPhotos();
-  }
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){closePanel();closeLb({target:document.getElementById('lb')});}
+});
 
-  // Update camera dropdown
-  function updateCameraOptions(rover) {
-    const sel = document.getElementById('camera-select');
-    const cams = CAMERAS[rover] || [];
-    sel.innerHTML = '<option value="">全部相机</option>' +
-      cams.map(c => `<option value="${c}">${c}</option>`).join('');
-  }
+// ─── Animation loop ──────────────────────────────────────────────────────────
+function animate(){
+  requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
 
-  document.getElementById('rover-select').addEventListener('change', function() {
-    updateCameraOptions(this.value);
+  if(marsMesh)marsMesh.rotation.y=t*0.05;
+
+  // Orbiter positions
+  orbAnim.forEach(o=>{
+    const angle=o.speed*t+o.phase;
+    const local=new THREE.Vector3(o.r*Math.cos(angle),o.r*Math.sin(angle),0);
+    local.applyQuaternion(o.q);
+    o.dot.position.copy(local);
+    o.sprite.position.copy(local);
+    o.hit.position.copy(local);
   });
 
-  // Load photos
-  async function loadPhotos(page = 1) {
-    const rover   = document.getElementById('rover-select').value;
-    const camera  = document.getElementById('camera-select').value;
-    const solRaw  = document.getElementById('sol-input').value.trim();
-    const loadEl  = document.getElementById('photos-loading');
-    const errEl   = document.getElementById('photos-error');
-    const gridEl  = document.getElementById('photo-grid');
-    const pagEl   = document.getElementById('pagination');
-
-    errEl.style.display = 'none';
-    loadEl.style.display = 'block';
-    gridEl.innerHTML = '';
-    pagEl.style.display = 'none';
-
-    try {
-      let url;
-      if (solRaw === '') {
-        url = `${BASE}/rovers/${rover}/latest_photos?api_key=${API_KEY}`;
-        if (camera) url += `&camera=${camera}`;
-      } else {
-        url = `${BASE}/rovers/${rover}/photos?sol=${solRaw}&api_key=${API_KEY}&page=${page}`;
-        if (camera) url += `&camera=${camera}`;
-      }
-
-      const res  = await fetch(url);
-      const data = await res.json();
-
-      loadEl.style.display = 'none';
-
-      const photos = data.photos || data.latest_photos || [];
-      currentPhotos = photos;
-      currentPage = page;
-
-      if (photos.length === 0) {
-        gridEl.innerHTML = `<div class="empty-state"><div class="icon">🔭</div><p>该Sol没有找到照片，请尝试其他日期</p></div>`;
-        return;
-      }
-
-      // Render photos (paginate client-side for latest_photos)
-      const start = solRaw === '' ? (page - 1) * PAGE_SIZE : 0;
-      const slice = solRaw === '' ? photos.slice(start, start + PAGE_SIZE) : photos;
-      const total = photos.length;
-
-      slice.forEach(p => {
-        const item = document.createElement('div');
-        item.className = 'photo-item';
-        item.innerHTML = `
-          <img src="${p.img_src}" alt="${p.camera.full_name}" loading="lazy" />
-          <div class="photo-meta">
-            <div class="photo-camera">${p.camera.full_name}</div>
-            <div class="photo-sol">Sol ${p.sol} · ${p.earth_date}</div>
-          </div>`;
-        item.addEventListener('click', () => openLightbox(p));
-        gridEl.appendChild(item);
-      });
-
-      // Pagination
-      if (total > PAGE_SIZE || (solRaw !== '' && photos.length === PAGE_SIZE)) {
-        pagEl.style.display = 'flex';
-        const maxPage = Math.ceil(total / PAGE_SIZE);
-        document.getElementById('prev-btn').disabled = page <= 1;
-        document.getElementById('next-btn').disabled = solRaw === '' ? start + PAGE_SIZE >= total : photos.length < PAGE_SIZE;
-        document.getElementById('page-info').textContent =
-          solRaw === '' ? `第 ${page} 页 · 共 ${total} 张` : `第 ${page} 页`;
-      }
-
-    } catch (e) {
-      loadEl.style.display = 'none';
-      errEl.textContent = '加载照片失败：' + e.message + '。请检查网络连接后重试。';
-      errEl.style.display = 'block';
-    }
-  }
-
-  function changePage(delta) {
-    loadPhotos(currentPage + delta);
-  }
-
-  // Lightbox
-  function openLightbox(photo) {
-    document.getElementById('lightbox-img').src = photo.img_src;
-    document.getElementById('lightbox-info').innerHTML =
-      `<strong>${photo.camera.full_name}</strong> · Sol ${photo.sol} (${photo.earth_date}) · ${photo.rover.name}`;
-    document.getElementById('lightbox').classList.add('open');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closeLightbox(e) {
-    if (!e || e.target === document.getElementById('lightbox') || e.target.classList.contains('lightbox-close')) {
-      document.getElementById('lightbox').classList.remove('open');
-      document.body.style.overflow = '';
-    }
-  }
-
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeLightbox({ target: document.getElementById('lightbox') });
+  // Pulse rings on surface markers
+  pulseRings.forEach((ring,i)=>{
+    const p=0.35+0.25*Math.sin(t*2.5+i*0.7);
+    ring.material.opacity=p;
+    const s=1+0.18*Math.sin(t*2.5+i*0.7);
+    ring.scale.setScalar(s);
   });
 
-  // Init
-  updateCameraOptions('curiosity');
-  loadRovers();
+  // Orbiter sprite pulse
+  orbAnim.forEach((o,i)=>{
+    o.sprite.material.opacity=0.4+0.25*Math.sin(t*1.8+i*0.8);
+  });
+
+  controls.update();
+  renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
 </script>
 </body>
 </html>
